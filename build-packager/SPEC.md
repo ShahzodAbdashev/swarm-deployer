@@ -27,7 +27,7 @@ data/workspace/<service>_<ts>.zip    AES-256 zip
 - `<ts>` is the local time when the job was created, formatted `YYYYMMDD_HHMMSS`, for example `20261102_185400`.
 - `<job_id>` is `uuid4().hex`, which is 32 lowercase hex characters.
 
-Bind to 127.0.0.1 only. There is no DB, no ORM and no app-level login gate: the tool is local and has a single user (GitHub/GitLab sign-in only feeds repo lists and clone tokens).
+Bind to 127.0.0.1 by default (`BP_HOST` / `BP_PORT`); any Host header is accepted unless `BP_ALLOWED_HOSTS` lists names. There is no DB, no ORM and no app-level login gate: the tool is local and has a single user (GitHub/GitLab sign-in only feeds repo lists and clone tokens).
 
 ## 2. Conventions
 
@@ -408,7 +408,7 @@ Responsive down to 375px width. All dynamic text is inserted via `textContent`, 
 
 Setup and security
 - **AC-1** On a clean checkout, `./run.sh` creates `.venv`, installs the requirements and serves the UI at `http://127.0.0.1:8090/`. `GET /` returns 200 HTML.
-- **AC-2** The server listens on 127.0.0.1 only: `ss -ltnp` shows `127.0.0.1:8090`, not `0.0.0.0`.
+- **AC-2** By default the server listens on 127.0.0.1: `ss -ltnp` shows `127.0.0.1:8090`, not `0.0.0.0` (`BP_HOST` changes it).
 - **AC-3** After any auth or upload save, `data/config.json` exists with mode `600`.
 - **AC-4** No API response contains the GitHub token or the upload password. Check by grepping all responses from `/api/auth/*`, `/api/config/upload`, `/api/jobs*` for the token string.
 

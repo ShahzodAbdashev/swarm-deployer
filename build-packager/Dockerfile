@@ -13,5 +13,7 @@ RUN pip install --no-cache-dir -r requirements.txt
 COPY app.py ./
 COPY backend/ backend/
 COPY frontend/ frontend/
-# 127.0.0.1 only: the compose file uses host networking, so this stays local-only like run.sh
-CMD ["uvicorn", "app:app", "--host", "127.0.0.1", "--port", "8090"]
+# 127.0.0.1 by default: the compose file uses host networking, so this stays local-only like run.sh.
+# BP_HOST / BP_PORT / BP_ALLOWED_HOSTS work as with run.sh.
+EXPOSE 8090
+CMD ["sh", "-c", "exec uvicorn app:app --host \"${BP_HOST:-127.0.0.1}\" --port \"${BP_PORT:-8090}\""]

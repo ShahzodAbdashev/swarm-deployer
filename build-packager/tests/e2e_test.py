@@ -498,7 +498,7 @@ def t_token_masking(srv, real_token):
     check("token not left in cloned .git/config", real_token not in gitcfg and "x-access-token" not in gitcfg, gitcfg)
     c = http.client.HTTPConnection("127.0.0.1", srv.port, timeout=10)
     c.request("GET", "/api/auth/status", headers={"Host": "evil.example"})
-    check("foreign Host header rejected (DNS rebinding)", c.getresponse().status == 400)
+    check("any Host header accepted by default (BP_ALLOWED_HOSTS=*)", c.getresponse().status == 200)
     return fake
 
 

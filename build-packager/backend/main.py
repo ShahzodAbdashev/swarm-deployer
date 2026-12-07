@@ -1,4 +1,5 @@
 """FastAPI app: middleware, routers, startup."""
+import os
 from urllib.parse import urlsplit
 
 from fastapi import FastAPI, Request
@@ -23,8 +24,10 @@ async def same_origin(request: Request, call_next):
     return await call_next(request)
 
 
-# blocks DNS-rebinding pages from driving the API (build_command = shell exec)
-app.add_middleware(TrustedHostMiddleware, allowed_hosts=["127.0.0.1", "localhost"])
+# Host header allow-list. Default "*": any host name. BP_ALLOWED_HOSTS="127.0.0.1,localhost" restores the DNS-rebinding
+# guard (it matters here: build_command is shell exec). Writes from other web pages are refused either way (same_origin).
+ALLOWED_HOSTS = [h.strip() for h in os.environ.get("BP_ALLOWED_HOSTS", "*").split(",") if h.strip()] or ["*"]
+app.add_middleware(TrustedHostMiddleware, allowed_hosts=ALLOWED_HOSTS)
 
 
 for r in (auth, gitlab, env, github, upload, jobs, ui):  # ui last: its catch-all file route must not shadow the API

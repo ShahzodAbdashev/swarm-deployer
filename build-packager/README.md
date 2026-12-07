@@ -39,7 +39,7 @@ data/config.json                                     tokens + upload settings (c
 Open the zip with 7-Zip / `7z x file.zip` (standard `unzip` does not support AES).
 
 The GitHub token is only sent for `https://github.com/` URLs, is masked as `***` in all logs and is never
-returned by the API. The zip password is never stored or logged. The server binds to 127.0.0.1 only.
+returned by the API. The zip password is never stored or logged. The server binds to 127.0.0.1 by default and accepts any Host header. `BP_HOST` / `BP_PORT` change the address and port; `BP_ALLOWED_HOSTS=127.0.0.1,localhost` restricts the Host names (recommended if you browse untrusted sites: build commands run on this machine).
 
 ## GitLab sign-in
 
