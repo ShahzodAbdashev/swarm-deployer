@@ -1,4 +1,6 @@
 """FastAPI app: middleware, routers, startup."""
+import os
+
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.trustedhost import TrustedHostMiddleware
@@ -21,7 +23,9 @@ async def gate(request: Request, call_next):
     return await call_next(request)
 
 
-app.add_middleware(TrustedHostMiddleware, allowed_hosts=["127.0.0.1", "localhost"])
+# Host header allow-list. Default "*": any host name. Lock it down with SD_ALLOWED_HOSTS="127.0.0.1,localhost,…".
+ALLOWED_HOSTS = [h.strip() for h in os.environ.get("SD_ALLOWED_HOSTS", "*").split(",") if h.strip()] or ["*"]
+app.add_middleware(TrustedHostMiddleware, allowed_hosts=ALLOWED_HOSTS)
 
 
 @app.exception_handler(RequestValidationError)

@@ -25,7 +25,8 @@ Upstream contract (Build Packager, `/home/shahzod/mywork/build-packager/SPEC.md`
    disk, logs, job json or SSE, and the reference is deleted after the extract phase. Stored SSH/FTP passwords are
    never returned by the API (booleans `has_password` instead) and never logged. Before writing any log line, every
    known secret string (zip password, file-server password, target and node passwords) is replaced with `***`.
-4. Bind to `127.0.0.1` only, port **8095**. `TrustedHostMiddleware(allowed_hosts=["127.0.0.1", "localhost"])`.
+4. Bind to `127.0.0.1`, port **8095** (`run.sh`: `SD_HOST`, `SD_PORT`). `TrustedHostMiddleware(allowed_hosts=SD_ALLOWED_HOSTS)`,
+   default `"*"` (any Host); a comma list such as `127.0.0.1,localhost` restricts it.
 5. One deploy/rollback at a time per (target, swarm service): a second request gets `409`.
 6. **[patch 2026-11-03] Sign-in gate (§11.2).** Every `/api/*` route except `/api/auth/*` returns
    `401 {"detail": "not signed in"}` until a GitLab token (PAT or OAuth+PKCE) is stored for the configured GitLab URL.
@@ -516,9 +517,9 @@ No sign-in screen (local single-user tool). App shell top bar: logo · "Settings
   Rollback jobs show a `Rollback` micro badge.
 - Poll `GET /api/deploys` every 3 s while any job runs; finish toast "<package> deployed" / "<package> deploy failed".
 
-### 8.2 Wizard (4 steps; stepper labels Package · Password · Target · Review)
+### 8.2 Wizard (4 steps; stepper labels Package · Password · Changes · Review)
 Same frame, footer, keyboard and validation rules as Build Packager UX §4.3. Primary labels "Next: Password",
-"Next: Target", "Next: Review", "Deploy". Cancel with a dirty draft → dialog "Discard this deploy? Nothing has been
+"Next: Changes", "Next: Review", "Deploy". The footer is sticky at every width. Cancel with a dirty draft → dialog "Discard this deploy? Nothing has been
 changed on the server." [Keep editing] [Discard].
 
 1. **`#/new/package` — "Choose a package"** (subtitle: "Packages on <protocol>://<host><path>").
@@ -531,13 +532,13 @@ changed on the server." [Keep editing] [Discard].
 2. **`#/new/password` — "Unlock the package"** (subtitle: package name mono + Change). One password field with eye,
    label "Zip password", helper "The password you set in Build Packager. It's used once and never saved."
    Validation: "Enter the zip password." (wrong password is reported by the extract phase).
-3. **`#/new/target` — "Where it goes"**. Shows the mapping card: Target `Lab swarm · deploy@127.0.0.1:2223`,
-   Swarm service `sdtest_web1`, Image `sdtest/web1:<version>` + `:latest`, Health check URL or "None". Below, live
-   from `GET /api/services/{package}`: "Now running sdtest/web1:v1 · 1/1 tasks" or warning "sdtest_web1 is not on
-   the target" (+ "It will be created" if `create_if_missing`, otherwise Next is blocked with that error).
-   Checkbox "Also save the current image as a .tar backup" (default `options.save_image_tar`).
-   No mapping → inline mapping form (target select, swarm service, image repo, moving tag, health URL) with
-   "Save mapping" (PUT `/api/mappings/...`), then the card shows.
+3. **`#/new/changes` — "What changed"** (subtitle: "Compared with <base zip> (the last deployed package | the previous
+   package in the folder)"). `POST /api/deploys/changes {package_path, password, target}` reads both zips in place on the
+   target and returns `{base, base_reason, files: [{path, status: added|removed|modified, binary, old_size, new_size,
+   adds, dels, hunks: [{header, rows: [[" "|"-"|"+", old no, new no, text]]}], truncated}]}` (or `listing` when there is
+   no earlier package). The package's top folder is stripped and its image tar is shown as `image.tar` (sizes only,
+   never downloaded). UI: "N files changed +A −D", Unified / Split tabs, a file index, one collapsible card per file.
+   Wrong password → back to the password step with the error. Informational: Next always continues.
 4. **`#/new/review` — "Review and deploy"**: definition list — Package · Image `sdtest-web1:… → sdtest/web1:… + :latest`
    · Service `sdtest_web1 on Lab swarm` · Backup "Current image sdtest/web1:v1 will be tagged
    sdtest/web1:backup-<when started> (+ .tar)" · On failure "Automatic rollback to sdtest/web1:v1". Each with an

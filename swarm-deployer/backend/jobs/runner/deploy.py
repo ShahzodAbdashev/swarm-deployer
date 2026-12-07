@@ -68,7 +68,7 @@ class DeployPhases:
             self.save()
             self.log(f"moving tag @current = {tg}")
         first = j["image_repo"].split("/")[0]
-        if not j["registry"] and j.get("previous_digest") and "/" in j["image_repo"] and ("." in first or ":" in first):
+        if not j["registry"] and "/" in j["image_repo"] and ("." in first or ":" in first):
             self.log(f"WARNING: {svc} runs a registry image but target {t['id']} has no registry for "
                      f"{j['image_repo']}; the image is only loaded on the connected hosts (set the registry in "
                      f"Settings → Targets)")

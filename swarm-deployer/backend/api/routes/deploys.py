@@ -16,6 +16,11 @@ from backend.core.enums import JobKind
 from backend.core.errors import bad
 from backend.core.paths import WORK
 from backend.core.patterns import BACKUP_ID_RE, TS_RE
+import pyzipper
+
+from backend.jobs.changes import package_changes
+from backend.remote.fileserver import packages_target
+from backend.remote.ssh import connect_target
 from backend.jobs.manager import new_job, plan_deploy, start_deploy, start_job
 from backend.jobs.store import all_jobs, job_path, load_job
 from backend.remote.swarm import need_mapping
@@ -61,6 +66,33 @@ def plan(body: dict = Body(default={})):
     m, t, img = plan_deploy(load_config(), path, pw, body.get("target"))
     return {**m, "target_name": t.get("name") or t["id"], "registry": registry_mode(t, m["image_repo"]) and t["registry"]["url"],
             "current_image": img}
+
+
+@router.post("/api/deploys/changes")
+def changes(body: dict = Body(default={})):
+    """Files that differ between this package and the one deployed before it (nothing changes on the server)."""
+    body = obj(body)
+    path = clean_remote_dir(body.get("package_path"), "package_path")
+    if not parse_pkg(posixpath.basename(path)):
+        bad("package_path: not a package file name")
+    pw = body.get("password")
+    if not isinstance(pw, str) or not 1 <= len(pw) <= 1024:
+        bad("password: required (max 1024 characters)")
+    t = packages_target(load_config(), body.get("target"))
+    try:
+        sh = connect_target(t)
+    except Exception as e:
+        bad(f"target: {type(e).__name__}: {e}", 502)
+    try:
+        return package_changes(sh, t, path, pw)
+    except RuntimeError:
+        bad("password: wrong zip password")
+    except FileNotFoundError:
+        bad(f"package_path: not found on {t['id']}", 404)
+    except (pyzipper.BadZipFile, OSError) as e:
+        bad(f"package: {type(e).__name__}: {e}", 502)
+    finally:
+        sh.close()
 
 
 @router.post("/api/rollbacks", status_code=201)

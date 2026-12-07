@@ -1,0 +1,29 @@
+{
+  "_help": "Put your own GIFs in this folder and list their file names below; one is picked at random. Empty lists use the built-in animations. Full https:// links work too, but then the page loads them from the internet.",
+  "success": [
+    "success-cat-celebrate.gif",
+    "success-excited-fuego.gif",
+    "success-shipit-squirrel.gif",
+    "success-solar-highway-great-success.gif",
+    "success-spongebob-patrick.gif"
+  ],
+  "failed": [
+    "failed-failed-failure.gif",
+    "failed-fine-this-is-fine.gif",
+    "failed-task-failed-successfully.gif",
+    "failed-this-is-fine.gif"
+  ],
+  "password_ok": [
+    "password_ok-cerebro-access-granted.gif",
+    "password_ok-granted-jean-luc-picard.gif",
+    "password_ok-happy-hacking-space-access-granted.gif",
+    "password_ok-unlocked-unlocking.gif"
+  ],
+  "password_bad": [
+    "password_bad-denied-access-denied.gif",
+    "password_bad-monkey-frustrated.gif",
+    "password_bad-nope-brennan-huff.gif",
+    "password_bad-nope-just-nope.gif",
+    "password_bad-wrong-tomato.gif"
+  ]
+}

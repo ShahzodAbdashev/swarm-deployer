@@ -4,6 +4,8 @@ import {announce, confirm, copyText, emptyState, errDetail, fmtDur, fmtDurLong, 
 import {API, basename, classifyDeployLine, dirname, failedPhase, focusH1, jobActive, jobDur, localT, phaseOf, phint, plabel, resetDraft,
   session, setTitle, updateDraft} from './app.js';
 
+import {fun} from './fun.js';
+
 const ID_RE = /^[0-9a-f]{32}$/;
 const phaseDur = p => (p.started_at ? fmtDur((p.finished_at ? parseT(p.finished_at) : Date.now()) - parseT(p.started_at)) : '');
 
@@ -25,13 +27,29 @@ export function runPage(main, {id}) {
   const images = h('div');
   const result = h('div');
   const pipeline = h('ol', {class: 'pipeline', 'aria-label': 'Pipeline'});
+  const progress = h('div', {class: 'runbar', role: 'progressbar', 'aria-label': 'Deploy progress', 'aria-valuemin': '0', 'aria-valuemax': '100'}, h('i'));
   const log = logConsole(API.logUrl(id));
   put(main, h('div', {class: 'wrap'}, back, h('div', {class: 'run-head'}, h1, badge, h('span', {class: 'spacer'}), menuSlot),
-    meta, images, result, pipeline, log.el));
+    meta, progress, images, result, h('div', {class: 'jobcard'}, h('div', {class: 'jobhead'}, h('h2', null, 'Steps'),
+      h('span', {class: 'muted micro', id: 'job-count'})), pipeline), log.el));
   focusH1();
 
+  let funEl = null, funFor = ''; // one random scene per outcome, kept across re-renders
   let job = null, svcNow = null, openedActive = false, es = null, ended = false, tick = 0;
   log.onLines = () => { if (jobActive(job)) renderPipeline(); }; // running phase shows the latest log line
+  // per-step log panels (GitHub-runner style): lines after "==> [name] started" belong to that step
+  const rows = {};
+  let curStep = null;
+  log.onBatch = batch => batch.forEach(l => {
+    if (l.start) curStep = l.start;
+    const r = rows[curStep];
+    if (!r) return;
+    const atEnd = r.panel.scrollHeight - r.panel.scrollTop - r.panel.clientHeight < 30;
+    r.panel.append(log.lineEl(l));
+    if (r.panel.childElementCount > 1500) r.panel.firstElementChild.remove(); // ponytail: per-step cap; the full log keeps 5000
+    if (atEnd) r.panel.scrollTop = r.panel.scrollHeight;
+  });
+  log.onClear = () => { curStep = null; Object.values(rows).forEach(r => r.panel.replaceChildren()); };
   const prevPhases = {};
   onLeave(() => { es?.close(); clearInterval(tick); });
 
@@ -107,8 +125,9 @@ export function runPage(main, {id}) {
     }
     const active = jobActive(j);
     put(images, !active || j.phases.some(p => p.name === 'connect' && p.status !== 'pending')
-      ? h('dl', {id: 'run-images'}, h('dt', null, 'Before'), h('dd', null, j.previous_ref || j.previous_image || '—'),
-        h('dt', null, 'After'), h('dd', null, j.deploy_image || j.new_image || '—')) : null);
+      ? h('dl', {id: 'run-images', class: 'chg-box'},
+        h('dt', {class: 'chg del'}, h('span', {class: 'sign', 'aria-hidden': 'true'}, '−'), 'Before'), h('dd', {class: 'chg-v del'}, j.previous_ref || j.previous_image || '—'),
+        h('dt', {class: 'chg add'}, h('span', {class: 'sign', 'aria-hidden': 'true'}, '+'), 'After'), h('dd', {class: 'chg-v add'}, j.deploy_image || j.new_image || '—')) : null);
     renderResult();
     renderClock();
   }
@@ -133,18 +152,58 @@ export function runPage(main, {id}) {
     return '';
   }
 
+  function row(p) {
+    const r = rows[p.name] = {user: null, open: false};
+    r.ico = h('span');
+    r.chev = icon('chevron-down');
+    r.lab = h('span', {class: 'plab'}, plabel(p.name, job));
+    r.srst = h('span', {class: 'sr'});
+    r.dur = h('span', {class: 'pdur'});
+    r.sub = h('span', {class: 'psub'});
+    r.btn = h('button', {type: 'button', 'data-id': p.name, 'aria-expanded': 'false', 'aria-controls': 'slog-' + p.name,
+      onclick: () => { r.user = !r.open; renderPipeline(); }},
+    r.ico, h('span', null, r.lab, r.srst), r.dur, r.chev, r.sub);
+    r.panel = h('div', {class: 'slog', id: 'slog-' + p.name, role: 'log', 'aria-label': plabel(p.name, job) + ' log', hidden: true, tabindex: '0'});
+    r.li = h('li', null, r.btn, r.panel);
+    return r.li;
+  }
+
+  /** Rows are built once and updated in place, so open steps and their scroll survive the 1 s tick. */
   function renderPipeline() {
+    if (!pipeline.firstChild) put(pipeline, job.phases.map(row));
     const active = jobActive(job), sub = runningSub();
-    keepFocus(pipeline, () => put(pipeline, job.phases.map(p => {
+    let done = 0;
+    job.phases.forEach(p => {
+      const r = rows[p.name];
+      if (!r) return;
       const notRun = !active && p.status === 'pending', running = p.status === 'running', st = notRun ? 'notrun' : p.status;
+      if (p.status === 'success' || p.status === 'skipped') done++;
       const text = running ? sub : p.message || '';
-      return h('li', null, h('button', {class: notRun ? 'pstep ps-skipped ps-notrun' : 'pstep ps-' + st, type: 'button', 'data-id': p.name,
-        onclick: () => jumpTo(p.name, false)},
-      h('span', null, statusIcon(notRun ? 'skipped' : st, 'lg')),
-      h('span', null, h('span', {class: 'plab'}, plabel(p.name, job)), h('span', {class: 'sr'}, ', ' + ({notrun: 'not run', success: 'succeeded'}[st] || st))),
-      h('span', {class: 'pdur'}, p.status === 'pending' || p.status === 'skipped' ? '' : phaseDur(p)),
-      h('span', {class: 'psub' + (running || p.status === 'success' ? ' mono' : ''), hidden: !text, title: running ? null : p.message || null}, text)));
-    })));
+      const cls = notRun ? 'pstep ps-skipped ps-notrun' : 'pstep ps-' + st;
+      if (r.btn.className !== cls) { r.btn.className = cls; put(r.ico, statusIcon(notRun ? 'skipped' : st, 'lg')); }
+      r.lab.textContent = plabel(p.name, job);
+      r.srst.textContent = ', ' + ({notrun: 'not run', success: 'succeeded'}[st] || st);
+      r.dur.textContent = p.status === 'pending' || p.status === 'skipped' ? '' : phaseDur(p);
+      r.sub.className = 'psub' + (running || p.status === 'success' ? ' mono' : '');
+      r.sub.hidden = !text;
+      r.sub.textContent = text;
+      r.sub.title = running ? '' : p.message || '';
+      const open = r.user ?? (running || p.status === 'failed');
+      const has = r.panel.childElementCount > 0;
+      if (open !== r.open || r.panel.hidden === (open && has)) {
+        r.open = open;
+        r.panel.hidden = !(open && has);
+        r.btn.setAttribute('aria-expanded', String(open));
+        r.chev.classList.toggle('rot', open);
+        if (open) r.panel.scrollTop = r.panel.scrollHeight;
+      }
+    });
+    const n = job.phases.length, pct = Math.round((done / (n || 1)) * 100);
+    progress.className = 'runbar ' + job.status;
+    progress.firstChild.style.width = (active ? Math.max(pct, 3) : 100) + '%';
+    progress.setAttribute('aria-valuenow', String(active ? pct : 100));
+    const c = document.getElementById('job-count');
+    if (c) c.textContent = done + ' of ' + n + ' done';
   }
 
   function jumpTo(name, failed) {
@@ -166,11 +225,13 @@ export function runPage(main, {id}) {
   /** Finished deploy/rollback: green card (what runs now, backup tag) or red card (error, rollback outcome, hint, recovery). */
   function renderResult() {
     if (jobActive(job)) { result.replaceChildren(); return; }
+    const outcome = job.status === 'success' ? 'success' : 'failed';
+    if (funFor !== outcome) { funFor = outcome; funEl = openedActive ? fun(outcome) : null; } // only when you watched it finish
     const isRb = job.kind === 'rollback', svcHref = '#/services/' + encodeURIComponent(job.package);
     const svcLink = h('a', {class: 'link', href: svcHref}, 'Service details');
     if (job.status === 'success') {
       const b = job.backup;
-      put(result, resultCard(true,
+      put(result, funEl, resultCard(true,
         isRb ? 'Rolled back ' + job.swarm_service + ' to ' + job.new_image
           : '70-75 uuuuu surqash! Deployed ' + (job.deploy_image || job.new_image) + ' in ' + fmtDurLong(jobDur(job) || 0),
         [h('div', {class: 'muted', id: 'res-svc'}, 'Service ' + job.swarm_service + (svcNow ? ' · ' + svcNow : '')),
@@ -196,7 +257,7 @@ export function runPage(main, {id}) {
       go('#/new/password');
     };
     const b = (cls, label, fn) => h('button', {class: cls, type: 'button', onclick: fn}, label);
-    put(result, resultCard(false,
+    put(result, funEl, resultCard(false,
       interrupted ? what + ' interrupted' : f ? what + ' failed at ' + plabel(f.name, job) : what + ' failed',
       [job.error ? h('div', {class: 'err-text'}, job.error) : null,
         rb && rb.performed ? (rb.ok
@@ -250,6 +311,7 @@ function logConsole(downloadHref, cap = 5000) {
     const batch = queue.splice(0).map(parse);
     if (!batch.length) return;
     lines = lines.concat(batch);
+    api.onBatch?.(batch);
     box.append(...batch.map(lineEl));
     if (lines.length > cap) {
       const drop = lines.length - cap;
@@ -294,6 +356,7 @@ function logConsole(downloadHref, cap = 5000) {
         wrapBtn, showBtn),
       consoleEl),
     get lines() { return lines; },
+    lineEl,
     append: raw => { queue.push(raw); if (!raf) raf = requestAnimationFrame(flush); },
     clear: () => {
       queue = [];
@@ -302,6 +365,7 @@ function logConsole(downloadHref, cap = 5000) {
       capped = false;
       box.replaceChildren();
       setFollow(true);
+      api.onClear?.();
     },
     setLive: (cls, text) => { liveEl.className = 'live ' + cls; liveEl.lastChild.textContent = text; },
     setShown,

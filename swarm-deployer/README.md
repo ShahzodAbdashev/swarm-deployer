@@ -38,8 +38,13 @@ SD_DATA=/some/dir ./run.sh  # use another data dir (config, job logs, known_host
 SD_ENV_FILE=/x/sd.env ./run.sh   # import this .env at startup instead of ./.env (see "Setup from a .env")
 ```
 
-The server listens on 127.0.0.1 only and has no sign-in: it is a local tool for one user. Requests whose Host header
-is not `127.0.0.1` or `localhost` are rejected, and so are writes from other web pages (cross-site Origin).
+The server has no sign-in: it is a tool for one user. Writes from other web pages (cross-site Origin) are refused.
+
+| Variable | Default | What it does |
+|---|---|---|
+| `SD_ALLOWED_HOSTS` | `*` (any host name) | Comma list of Host headers accepted, e.g. `127.0.0.1,localhost,deployer.lan` to lock it down. Same default in Docker. |
+| `SD_HOST` | `127.0.0.1` | Address to listen on. `0.0.0.0` opens it to your network: only do that on a network you trust. |
+| `SD_PORT` | `8095` | Port. |
 
 ## GitLab (optional)
 

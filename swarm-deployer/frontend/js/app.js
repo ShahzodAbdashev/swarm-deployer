@@ -18,6 +18,7 @@ export const API = {
   deploy: id => api('GET', '/api/deploys/' + id),
   createDeploy: b => api('POST', '/api/deploys', b),
   plan: (package_path, password, target) => api('POST', '/api/deploys/plan', {package_path, password, target}),
+  changes: (package_path, password, target) => api('POST', '/api/deploys/changes', {package_path, password, target}),
   removeDeploy: id => api('DELETE', '/api/deploys/' + id),
   rollback: (pkg, backupId) => api('POST', '/api/rollbacks', {package: pkg, backup_id: backupId}),
   logUrl: id => '/api/deploys/' + id + '/log',
